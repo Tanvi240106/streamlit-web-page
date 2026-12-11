@@ -873,4 +873,4 @@ with st.expander("How to read the charts"):
         "in the records; they do not prove that study time caused a score."
     )
 
-st.caption("MCA 411-2 Python Programming ESE-II. Sample records are fictional.")
+st.caption("MCA 411-2 Python Programming ESE-III. Sample records are fictional.")
