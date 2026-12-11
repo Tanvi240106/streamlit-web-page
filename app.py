@@ -13,7 +13,7 @@ st.set_page_config(
 )
 
 
-# Keep the page, messages, and controls readable in light mode.
+# Readable colors and page styling
 st.markdown(
     """
     <style>
@@ -82,8 +82,7 @@ st.markdown(
         margin: 0;
     }
 
-    input,
-    textarea,
+    input, textarea,
     [data-baseweb="select"] > div,
     [data-baseweb="select"] input {
         color: #172554 !important;
@@ -91,8 +90,7 @@ st.markdown(
         -webkit-text-fill-color: #172554 !important;
     }
 
-    input::placeholder,
-    textarea::placeholder {
+    input::placeholder, textarea::placeholder {
         color: #64748b !important;
         opacity: 1 !important;
         -webkit-text-fill-color: #64748b !important;
@@ -149,10 +147,8 @@ st.markdown(
         border: 0;
         border-radius: 12px;
         font-weight: 650;
-        box-shadow: 0 5px 13px rgba(93, 70, 190, 0.2);
     }
 
-    /* Make information and warning messages readable */
     [data-testid="stAlert"],
     div[role="alert"] {
         background-color: #eaf2ff !important;
@@ -206,7 +202,6 @@ st.markdown(
 )
 
 
-# Record fields
 COLUMNS = [
     "Student",
     "Subject",
@@ -219,7 +214,6 @@ COLUMNS = [
 ]
 
 
-# Fictional sample records
 SAMPLE_DATA = [
     ["Aarav", "Mathematics", date.today() - timedelta(days=6), 2.0, 2.0, 78, "Completed", "Algebra practice"],
     ["Aarav", "Python Programming", date.today() - timedelta(days=5), 2.5, 2.0, 85, "Completed", "Functions and lists"],
@@ -232,18 +226,24 @@ SAMPLE_DATA = [
 ]
 
 
-# The app automatically saves records beside app.py.
+# Standardize name spacing and capitalization so equivalent names match.
+def clean_student_name(value):
+    return " ".join(str(value).split()).title()
+
+
+# Automatically save records beside app.py.
 DATA_FILE = Path(__file__).with_name("student_study_records.csv")
 
 
 def load_records():
-    """Load saved records, or use sample data if no saved file exists."""
+    """Load saved records, or use sample records if no saved file exists."""
     if DATA_FILE.exists():
         try:
             saved = pd.read_csv(DATA_FILE)
 
             if all(column in saved.columns for column in COLUMNS):
                 saved = saved[COLUMNS].copy()
+                saved["Student"] = saved["Student"].map(clean_student_name)
                 saved["Study Date"] = (
                     pd.to_datetime(saved["Study Date"], errors="coerce").dt.date
                 )
@@ -264,13 +264,17 @@ def load_records():
 
 
 def save_records():
-    """Write current records to the local CSV file."""
+    """Save current records to the local CSV file."""
     st.session_state.records.to_csv(DATA_FILE, index=False)
 
 
-# Load saved data once for this browser session.
 if "records" not in st.session_state:
     st.session_state.records = load_records()
+else:
+    # Also clean records already held in the current Streamlit session.
+    st.session_state.records["Student"] = (
+        st.session_state.records["Student"].map(clean_student_name)
+    )
 
 
 # Page heading
@@ -287,7 +291,7 @@ st.markdown(
 st.caption("Organise study time, record progress, and review your academic results.")
 
 
-# Sidebar options
+# Sidebar settings
 st.sidebar.header("Your workspace")
 
 weekly_goal = st.sidebar.slider(
@@ -301,7 +305,7 @@ weekly_goal = st.sidebar.slider(
 st.sidebar.caption("Progress is based on completed sessions from the past 7 days.")
 
 
-# Import records from a CSV
+# CSV import
 st.sidebar.subheader("Import study records")
 
 uploaded_file = st.sidebar.file_uploader(
@@ -313,12 +317,16 @@ if uploaded_file is not None:
     if st.sidebar.button("Import CSV", use_container_width=True):
         try:
             imported = pd.read_csv(uploaded_file)
-            missing = [column for column in COLUMNS if column not in imported.columns]
+            missing = [
+                column for column in COLUMNS
+                if column not in imported.columns
+            ]
 
             if missing:
                 st.sidebar.error("Missing columns: " + ", ".join(missing))
             else:
                 imported = imported[COLUMNS].copy()
+                imported["Student"] = imported["Student"].map(clean_student_name)
                 imported["Study Date"] = (
                     pd.to_datetime(imported["Study Date"], errors="coerce").dt.date
                 )
@@ -352,7 +360,7 @@ if uploaded_file is not None:
             st.sidebar.error(f"Could not read the CSV: {error}")
 
 
-# Restore the fictional sample data
+# Restore fictional sample records
 if st.sidebar.button("Restore sample data", use_container_width=True):
     st.session_state.records = pd.DataFrame(SAMPLE_DATA, columns=COLUMNS)
     save_records()
@@ -366,8 +374,8 @@ st.header("Study overview")
 
 student_col, subject_col, date_col = st.columns([1.2, 1.2, 1])
 
-students = sorted(records["Student"].dropna().astype(str).unique())
-subjects = sorted(records["Subject"].dropna().astype(str).unique())
+students = sorted(records["Student"].dropna().unique())
+subjects = sorted(records["Subject"].dropna().unique())
 
 with student_col:
     student_filter = st.selectbox("Student", ["All students"] + students)
@@ -382,7 +390,7 @@ with date_col:
     )
 
 
-# Apply filters to the dashboard
+# Apply selected filters
 filtered = records.copy()
 
 if student_filter != "All students":
@@ -407,11 +415,15 @@ elif date_filter == "Past 7 days":
     ]
 
 
-# Calculate dashboard metrics
+# Calculate dashboard figures
 completed = filtered[filtered["Status"] == "Completed"]
 
 total_hours = float(completed["Hours"].sum()) if not completed.empty else 0.0
-average_score = completed["Score (%)"].dropna().mean() if not completed.empty else None
+average_score = (
+    completed["Score (%)"].dropna().mean()
+    if not completed.empty
+    else None
+)
 completion_rate = len(completed) / len(filtered) * 100 if len(filtered) else 0
 
 
@@ -428,7 +440,7 @@ metric3.metric("Sessions completed", str(len(completed)))
 metric4.metric("Completion rate", f"{completion_rate:.0f}%")
 
 
-# Weekly progress
+# Weekly goal progress
 week_start = date.today() - timedelta(days=6)
 
 this_week = records[
@@ -443,7 +455,7 @@ st.markdown(f"**This week’s goal:** {week_hours:.1f} of {weekly_goal} hours")
 st.progress(progress, text="Keep going — every study session counts!")
 
 
-# Chart 1: completed study hours by subject
+# Bar chart: completed study hours by subject
 chart_left, chart_right = st.columns(2)
 
 with chart_left:
@@ -456,7 +468,11 @@ with chart_left:
 
         hours_chart = (
             alt.Chart(hours_data)
-            .mark_bar(color="#7353dc", cornerRadiusTopLeft=6, cornerRadiusTopRight=6)
+            .mark_bar(
+                color="#7353dc",
+                cornerRadiusTopLeft=6,
+                cornerRadiusTopRight=6,
+            )
             .encode(
                 x=alt.X("Subject:N", sort="-y", title="Subject"),
                 y=alt.Y("Hours:Q", title="Completed hours"),
@@ -474,7 +490,7 @@ with chart_left:
         st.altair_chart(hours_chart, use_container_width=True)
 
 
-# Chart 2: study time compared with score
+# Scatter chart: hours compared with scores
 with chart_right:
     st.subheader("Study hours and scores")
 
@@ -503,7 +519,7 @@ with chart_right:
                 gridColor="#e2e8f0",
             )
             .configure_legend(
-                labelColor="#334155",
+                labelColor="#172554",
                 titleColor="#172554",
             )
             .configure_view(strokeOpacity=0)
@@ -512,13 +528,108 @@ with chart_right:
         st.altair_chart(score_chart, use_container_width=True)
 
 
-# Display filtered records as an explicitly styled table
+# Detailed donut chart: completed study time by subject
+st.subheader("Study time distribution by subject")
+
+if completed.empty:
+    st.info("Complete a study session to see the study-time donut chart.")
+else:
+    donut_data = completed.groupby("Subject", as_index=False)["Hours"].sum()
+    donut_data = donut_data[donut_data["Hours"] > 0].copy()
+
+    if donut_data.empty:
+        st.info("Add completed study hours to see the study-time donut chart.")
+    else:
+        total_study_hours = float(donut_data["Hours"].sum())
+        donut_data["Share"] = donut_data["Hours"] / total_study_hours
+        donut_data = donut_data.sort_values("Hours", ascending=False)
+
+        donut_col, breakdown_col = st.columns([1.5, 1])
+
+        with donut_col:
+            donut_chart = (
+                alt.Chart(donut_data)
+                .mark_arc(
+                    innerRadius=90,
+                    outerRadius=155,
+                    padAngle=0.035,
+                    cornerRadius=6,
+                )
+                .encode(
+                    theta=alt.Theta("Hours:Q", stack=True),
+                    color=alt.Color(
+                        "Subject:N",
+                        title="Subject",
+                        scale=alt.Scale(scheme="tableau10"),
+                        legend=alt.Legend(
+                            orient="bottom",
+                            titleFontSize=13,
+                            labelFontSize=12,
+                        ),
+                    ),
+                    tooltip=[
+                        alt.Tooltip("Subject:N", title="Subject"),
+                        alt.Tooltip(
+                            "Hours:Q",
+                            title="Completed hours",
+                            format=".1f",
+                        ),
+                        alt.Tooltip(
+                            "Share:Q",
+                            title="Share of study time",
+                            format=".1%",
+                        ),
+                    ],
+                )
+                .properties(
+                    height=390,
+                    background="#ffffff",
+                    title=alt.Title(
+                        "Completed study time by subject",
+                        color="#172554",
+                        fontSize=16,
+                    ),
+                )
+                .configure_view(strokeOpacity=0)
+                .configure_legend(
+                    labelColor="#172554",
+                    titleColor="#172554",
+                )
+            )
+
+            st.altair_chart(donut_chart, use_container_width=True)
+
+        with breakdown_col:
+            st.markdown("### Your study-time summary")
+            st.metric("Total completed hours", f"{total_study_hours:.1f}")
+            st.metric("Subjects studied", str(len(donut_data)))
+
+            top_subject = donut_data.iloc[0]
+            st.markdown(
+                f"**Most studied:** {top_subject['Subject']} "
+                f"({top_subject['Hours']:.1f} hours)"
+            )
+
+            st.markdown("#### Share by subject")
+            for _, row in donut_data.iterrows():
+                share = float(row["Share"])
+                st.markdown(
+                    f"**{row['Subject']}** — "
+                    f"{row['Hours']:.1f} hours ({share:.0%})"
+                )
+                st.progress(share)
+
+
+# Show the filtered records
 st.subheader("Study records")
 
 if filtered.empty:
     st.info("No records match the selected filters.")
 else:
-    table_html = filtered.sort_values("Study Date", ascending=False).to_html(
+    table_html = filtered.sort_values(
+        "Study Date",
+        ascending=False,
+    ).to_html(
         index=False,
         classes="study-table",
         escape=True,
@@ -526,7 +637,7 @@ else:
     st.markdown(table_html, unsafe_allow_html=True)
 
 
-# Add, edit, or delete sessions
+# Add, edit, or delete study sessions
 st.header("Plan or update a session")
 
 action = st.radio(
@@ -542,7 +653,7 @@ if action == "Add a session":
 
         student_name = col1.text_input(
             "Student name",
-            placeholder="For example, Aarav",
+            placeholder="For example, Tanvi Aggarwal",
         )
         subject_name = col2.text_input(
             "Subject",
@@ -587,8 +698,8 @@ if action == "Add a session":
             st.error("For a planned session, completed hours should be 0.")
         else:
             new_record = {
-                "Student": student_name.strip(),
-                "Subject": subject_name.strip(),
+                "Student": clean_student_name(student_name),
+                "Subject": " ".join(subject_name.split()),
                 "Study Date": study_date,
                 "Hours": hours,
                 "Planned Hours": planned_hours,
@@ -651,7 +762,10 @@ elif action == "Edit a session":
                 step=0.5,
             )
 
-            planned_value = max(0.5, min(8.0, float(row["Planned Hours"])))
+            planned_value = max(
+                0.5,
+                min(8.0, float(row["Planned Hours"])),
+            )
             edit_planned = col5.slider(
                 "Planned hours",
                 min_value=0.5,
@@ -693,8 +807,8 @@ elif action == "Edit a session":
                 st.error("A completed session needs more than 0 study hours.")
             else:
                 st.session_state.records.loc[row_index] = [
-                    edit_student.strip(),
-                    edit_subject.strip(),
+                    clean_student_name(edit_student),
+                    " ".join(edit_subject.split()),
                     edit_date,
                     edit_hours,
                     edit_planned,
@@ -738,7 +852,7 @@ else:
             st.rerun()
 
 
-# Download records as CSV
+# Download a CSV backup
 st.header("Download your records")
 st.caption(
     "Records are saved beside app.py and remain available after restarting the app."
@@ -753,9 +867,10 @@ st.download_button(
 
 with st.expander("How to read the charts"):
     st.write(
-        "The bar chart sums completed study hours by subject. The scatter chart "
-        "compares study hours with scores. It shows patterns in the records, "
-        "but does not prove that study time caused a score."
+        "The bar chart sums completed hours by subject. The scatter chart "
+        "compares study hours with scores. The donut chart shows each "
+        "subject's share of completed study time. These charts show patterns "
+        "in the records; they do not prove that study time caused a score."
     )
 
 st.caption("MCA 411-2 Python Programming ESE-II. Sample records are fictional.")
